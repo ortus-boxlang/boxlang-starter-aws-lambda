@@ -247,6 +247,15 @@ cp workbench/config.env workbench/config.local.env
 
 `config.local.env` is gitignored and layers over `config.env` → environment variables.
 
+**Development and release builds.** `2-deploy.sh` deploys whichever ZIP the build produced, and tells you which one it picked:
+
+| Build command | ZIP | Use for |
+|---|---|---|
+| `./gradlew buildLambdaZip` | `boxlang-aws-project-<version>-snapshot.zip` | Development and testing |
+| `BRANCH=main ./gradlew buildLambdaZip` | `boxlang-aws-project-<version>.zip` | Releases |
+
+If both exist, the release ZIP wins. Set `DEPLOY_ZIP=/path/to/file.zip` to deploy a specific file.
+
 | Variable | Default | Description |
 |---|---|---|
 | `AWS_LAMBDA_BUCKET` | *(required)* | S3 bucket for artifacts - must be globally unique |
