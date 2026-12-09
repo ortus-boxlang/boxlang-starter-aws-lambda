@@ -35,8 +35,38 @@ then
   gradle build -i
 fi
 
+# Pick the ZIP the build produced:
+#   BRANCH=main ./gradlew buildLambdaZip  -> boxlang-aws-project-<version>.zip           (release)
+#   ./gradlew buildLambdaZip              -> boxlang-aws-project-<version>-snapshot.zip  (development)
+# A release ZIP wins if both exist. Override with DEPLOY_ZIP=/path/to/file.zip
+DIST=../build/distributions
+if [ -n "$DEPLOY_ZIP" ]; then
+    ZIP_FILE="$DEPLOY_ZIP"
+else
+    ZIP_FILE=$(ls $DIST/boxlang-aws-project-*.zip 2>/dev/null | grep -v -- '-snapshot\.zip$' | head -n 1 || true)
+    if [ -z "$ZIP_FILE" ]; then
+        ZIP_FILE=$(ls $DIST/boxlang-aws-project-*-snapshot.zip 2>/dev/null | head -n 1 || true)
+    fi
+fi
+
+if [ -z "$ZIP_FILE" ] || [ ! -f "$ZIP_FILE" ]; then
+    echo "❌ Error: No deployment ZIP found in build/distributions."
+    echo "   Run './gradlew buildLambdaZip' (development) or 'BRANCH=main ./gradlew buildLambdaZip' (release) first."
+    exit 1
+fi
+
+case "$ZIP_FILE" in
+    *-snapshot.zip) echo "🧪 Deploying development build: $(basename "$ZIP_FILE")" ;;
+    *)              echo "🏷️  Deploying release build: $(basename "$ZIP_FILE")" ;;
+esac
+
+# Point a temporary copy of the template at the ZIP we found. template.yml stays untouched.
+GENERATED_TEMPLATE=template.generated.yml
+sed "s|CodeUri: .*|CodeUri: $ZIP_FILE|" $TEMPLATE > $GENERATED_TEMPLATE
+
 echo "📦 Packaging CloudFormation template..."
-aws cloudformation package --template-file $TEMPLATE --s3-bucket $ARTIFACT_BUCKET --output-template-file out.yml
+aws cloudformation package --template-file $GENERATED_TEMPLATE --s3-bucket $ARTIFACT_BUCKET --output-template-file out.yml
+rm -f $GENERATED_TEMPLATE
 
 echo "🚀 Deploying to AWS CloudFormation stack: $STACK_NAME"
 echo "⚙️  Lambda Memory: ${LAMBDA_MEMORY}MB, Timeout: ${LAMBDA_TIMEOUT}s, Environment: $ENVIRONMENT"
